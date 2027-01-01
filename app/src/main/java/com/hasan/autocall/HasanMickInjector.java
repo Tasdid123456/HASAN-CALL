@@ -173,30 +173,36 @@ public class HasanMickInjector {
 
     public String getJoinCallJs() {
         return "(function(){" +
-            "if(window.HasanMickNative&&window.HasanMickNative.onCallDetected){window.HasanMickNative.onCallDetected(true);}" +
+            "try{if(window.HasanMickNative&&window.HasanMickNative.onCallDetected){window.HasanMickNative.onCallDetected(true);}}catch(_){}" +
             "var docs=[document];" +
             "try{var fr=document.querySelectorAll('iframe');for(var fi=0;fi<fr.length;fi++){try{if(fr[fi].contentDocument)docs.push(fr[fi].contentDocument);}catch(_){}}}catch(_){}" +
-            "function isVisible(el){try{if(!el||el.disabled||el.getAttribute('aria-disabled')==='true')return false;var r=el.getBoundingClientRect();return r.width>=6&&r.height>=6;}catch(_){return false;}}" +
-            "function getLabel(el){return ((el.innerText||'')+' '+(el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')+' '+(el.getAttribute('data-testid')||'')).replace(/\\s+/g,' ').toLowerCase().trim();}" +
-            "function fireClick(el){try{el.focus();}catch(_){}try{el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));}catch(_){}try{el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true}));}catch(_){}el.click();}" +
+            "function isVisible(el){try{if(!el||el.disabled||el.getAttribute('aria-disabled')==='true')return false;var st=window.getComputedStyle?window.getComputedStyle(el):null;if(st&&(st.display==='none'||st.visibility==='hidden'||st.opacity==='0'))return false;var r=el.getBoundingClientRect();return r.width>=4&&r.height>=4;}catch(_){return false;}}" +
+            "function getLabel(el){var parts=[el.innerText||'',el.getAttribute('aria-label')||'',el.getAttribute('title')||'',el.getAttribute('data-testid')||''];try{var sub=el.querySelectorAll('[aria-label],[title],title');for(var si=0;si<sub.length&&si<10;si++){var s=sub[si];parts.push(s.getAttribute('aria-label')||'',s.getAttribute('title')||'',(s.tagName==='TITLE'?s.textContent:'')||'');}}catch(_){}return parts.join(' ').replace(/\\s+/g,' ').toLowerCase().trim();}" +
+            "function fireClick(el){try{if(el.scrollIntoView)el.scrollIntoView({block:'center',inline:'center'});}catch(_){}try{el.focus();}catch(_){}var o={bubbles:true,cancelable:true,view:window,button:0,buttons:1};try{if(typeof PointerEvent==='function'){el.dispatchEvent(new PointerEvent('pointerdown',o));}}catch(_){}try{el.dispatchEvent(new MouseEvent('mousedown',o));}catch(_){}try{if(typeof PointerEvent==='function'){el.dispatchEvent(new PointerEvent('pointerup',o));}}catch(_){}try{el.dispatchEvent(new MouseEvent('mouseup',o));}catch(_){}try{el.click();}catch(_){try{el.dispatchEvent(new MouseEvent('click',o));}catch(__){}}}" +
             "var activeKws=['end call','leave call','hang up','disconnect','end audio call','leave group call','কল শেষ','কল কেটে','কেটে দিন','ছেড়ে দিন'];" +
-            "var tier1=['join call','join audio','join now','join group','rejoin','answer','accept','কলে যোগ','যোগ দিন','উত্তর দিন','উত্তর'];" +
+            "var tier1=['join call','join audio','join video','join now','join group','join this call','rejoin','answer','accept','কলে যোগ','যোগ দিন','উত্তর দিন','উত্তর'];" +
             "var tier2=['start an audio call','start audio call','start a voice call','start voice call','audio call','voice call','call again','অডিও কল','ভয়েস কল','কল শুরু'];" +
             "var tier3=['join','call','কল'];" +
-            "var bad=['end','leave','hang up','disconnect','decline','cancel','video','missed','history','mute','unmute','turn off','settings','options','menu','more','search','info','details','new message','compose','ভিডিও','কল শেষ','কেটে','ছেড়ে','বাতিল','মিসড','মিউট'];" +
+            "var badJoinWords=['decline','cancel','dismiss','missed','history','mute','unmute','settings','options','menu','search','compose'];" +
+            "var badStartWords=['end','leave','hang','disconnect','decline','cancel','dismiss','video','missed','history','mute','unmute','settings','options','menu','more','search','info','details','compose'];" +
+            "var badJoinBn=['বাতিল','মিসড','মিউট'];" +
+            "var badStartBn=['ভিডিও','কল শেষ','কেটে','ছেড়ে','বাতিল','মিসড','মিউট'];" +
             "function hasAny(t,arr){for(var i=0;i<arr.length;i++){if(t.indexOf(arr[i])!==-1)return true;}return false;}" +
+            "function hasWord(t,arr){var w=' '+t.replace(/[^a-z0-9]+/g,' ')+' ';for(var i=0;i<arr.length;i++){if(w.indexOf(' '+arr[i]+' ')!==-1)return true;}return false;}" +
             "function exactShort(t,arr){for(var i=0;i<arr.length;i++){if(t===arr[i])return true;}return false;}" +
-            "var cands=[];" +
+            "var cands=[];var seenActive=false;" +
             "for(var di=0;di<docs.length;di++){" +
-            "var list=docs[di].querySelectorAll('button,[role=button],a[role=button]');" +
+            "var list=docs[di].querySelectorAll('button,[role=button],a[role=button],a[href*=groupcall],a[href*=call]');" +
             "for(var bi=0;bi<list.length;bi++){" +
             "var el=list[bi];if(!isVisible(el))continue;" +
-            "var t=getLabel(el);if(!t||t.length>90)continue;" +
-            "if(hasAny(t,activeKws)&&!hasAny(t,tier1))return 'ALREADY_IN_CALL';" +
+            "var t=getLabel(el);if(!t||t.length>120)continue;" +
+            "if(hasAny(t,activeKws)&&!hasAny(t,tier1))seenActive=true;" +
             "cands.push({el:el,t:t});}}" +
-            "for(var i=0;i<cands.length;i++){var c=cands[i];if(!hasAny(c.t,bad)&&hasAny(c.t,tier1)){fireClick(c.el);return 'JOINED_CONFIRM:'+c.t;}}" +
-            "for(var j=0;j<cands.length;j++){var c2=cands[j];if(!hasAny(c2.t,bad)&&hasAny(c2.t,tier2)){fireClick(c2.el);return 'JOINED_START:'+c2.t;}}" +
-            "for(var k=0;k<cands.length;k++){var c3=cands[k];if(!hasAny(c3.t,bad)&&c3.t.length<=20&&exactShort(c3.t,tier3)){fireClick(c3.el);return 'JOINED_START:'+c3.t;}}" +
+            "for(var i=0;i<cands.length;i++){var c=cands[i];if(!hasWord(c.t,badJoinWords)&&!hasAny(c.t,badJoinBn)&&(hasAny(c.t,tier1)||(hasWord(c.t,['join'])&&hasWord(c.t,['call','audio','voice','video'])))){fireClick(c.el);return 'JOINED_CONFIRM:'+c.t;}}" +
+            "for(var p=0;p<cands.length;p++){var cp=cands[p];if(!hasWord(cp.t,badJoinWords)&&!hasAny(cp.t,badJoinBn)&&cp.t.length<=12&&exactShort(cp.t,['join','যোগ'])){fireClick(cp.el);return 'JOINED_CONFIRM:'+cp.t;}}" +
+            "if(seenActive)return 'ALREADY_IN_CALL';" +
+            "for(var j=0;j<cands.length;j++){var c2=cands[j];if(!hasWord(c2.t,badStartWords)&&!hasAny(c2.t,badStartBn)&&hasAny(c2.t,tier2)){fireClick(c2.el);return 'JOINED_START:'+c2.t;}}" +
+            "for(var k=0;k<cands.length;k++){var c3=cands[k];if(!hasWord(c3.t,badStartWords)&&!hasAny(c3.t,badStartBn)&&c3.t.length<=20&&exactShort(c3.t,tier3)){fireClick(c3.el);return 'JOINED_START:'+c3.t;}}" +
             "return 'NO_CALL_BUTTON';})();";
     }
 
@@ -204,17 +210,17 @@ public class HasanMickInjector {
         return "(function(){" +
             "var docs=[document];" +
             "try{var fr=document.querySelectorAll('iframe');for(var fi=0;fi<fr.length;fi++){try{if(fr[fi].contentDocument)docs.push(fr[fi].contentDocument);}catch(_){}}}catch(_){}" +
-            "function isVisible(el){try{if(!el||el.disabled||el.getAttribute('aria-disabled')==='true')return false;var r=el.getBoundingClientRect();return r.width>=6&&r.height>=6;}catch(_){return false;}}" +
-            "function getLabel(el){return ((el.innerText||'')+' '+(el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')+' '+(el.getAttribute('data-testid')||'')).replace(/\\s+/g,' ').toLowerCase().trim();}" +
-            "function fireClick(el){try{el.focus();}catch(_){}try{el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));}catch(_){}try{el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true}));}catch(_){}el.click();}" +
+            "function isVisible(el){try{if(!el||el.disabled||el.getAttribute('aria-disabled')==='true')return false;var r=el.getBoundingClientRect();return r.width>=4&&r.height>=4;}catch(_){return false;}}" +
+            "function getLabel(el){var parts=[el.innerText||'',el.getAttribute('aria-label')||'',el.getAttribute('title')||'',el.getAttribute('data-testid')||''];try{var sub=el.querySelectorAll('[aria-label],[title],title');for(var si=0;si<sub.length&&si<10;si++){var s=sub[si];parts.push(s.getAttribute('aria-label')||'',s.getAttribute('title')||'',(s.tagName==='TITLE'?s.textContent:'')||'');}}catch(_){}return parts.join(' ').replace(/\\s+/g,' ').toLowerCase().trim();}" +
+            "function fireClick(el){try{el.focus();}catch(_){}var o={bubbles:true,cancelable:true,view:window,button:0,buttons:1};try{if(typeof PointerEvent==='function'){el.dispatchEvent(new PointerEvent('pointerdown',o));}}catch(_){}try{el.dispatchEvent(new MouseEvent('mousedown',o));}catch(_){}try{if(typeof PointerEvent==='function'){el.dispatchEvent(new PointerEvent('pointerup',o));}}catch(_){}try{el.dispatchEvent(new MouseEvent('mouseup',o));}catch(_){}try{el.click();}catch(_){try{el.dispatchEvent(new MouseEvent('click',o));}catch(__){}}}" +
             "var tier1=['end call','leave call','hang up','disconnect','end audio call','leave group call','decline call','কল শেষ','কল কেটে','কেটে দিন','কল ছাড়ুন','ছেড়ে দিন'];" +
             "var tier2=['leave','decline','end','বাতিল'];" +
             "var cands=[];" +
             "for(var di=0;di<docs.length;di++){" +
-            "var list=docs[di].querySelectorAll('button,[role=button],a[role=button]');" +
+            "var list=docs[di].querySelectorAll('button,[role=button],a[role=button],a[href*=groupcall],a[href*=call]');" +
             "for(var bi=0;bi<list.length;bi++){" +
             "var el=list[bi];if(!isVisible(el))continue;" +
-            "var t=getLabel(el);if(!t||t.length>90)continue;" +
+            "var t=getLabel(el);if(!t||t.length>120)continue;" +
             "cands.push({el:el,t:t});}}" +
             "var clicked='';" +
             "for(var i=0;i<cands.length;i++){var c=cands[i];for(var j=0;j<tier1.length;j++){if(c.t.indexOf(tier1[j])!==-1){fireClick(c.el);clicked=c.t;return 'ENDED:'+clicked;}}}" +
