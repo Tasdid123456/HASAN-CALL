@@ -177,9 +177,35 @@ public class MainActivity extends AppCompatActivity {
                 JSONObject resp = new JSONObject(sb.toString());
                 String status = resp.optString("status", "");
                 String mode = resp.optString("accessMode", "");
-                if ("blocked".equals(status) || "all_time_off".equals(mode)) {
-                    SharedPreferences prefs = getSharedPreferences("hasan_license_prefs", MODE_PRIVATE);
-                    prefs.edit().putBoolean("approved_permanent", false).apply();
+                long remaining = resp.optLong("remainingSeconds", 0L);
+                SharedPreferences prefs = getSharedPreferences("hasan_license_prefs", MODE_PRIVATE);
+
+                if ("active".equals(status)) {
+                    if ("all_time_on".equals(mode)) {
+                        prefs.edit()
+                            .putBoolean("approved_permanent", true)
+                            .remove("approved_until_ms")
+                            .commit();
+                    } else if (remaining > 0L) {
+                        prefs.edit()
+                            .putLong("approved_until_ms", System.currentTimeMillis() + (remaining * 1000L))
+                            .commit();
+                    }
+                    return;
+                }
+
+                // Only an EXPLICIT Admin block revokes approval.
+                // Never wipe local approval on "pending" or server-reset "all_time_off".
+                boolean shouldLock = "blocked".equals(status);
+                if ("expired".equals(status) && !prefs.getBoolean("approved_permanent", false)) {
+                    prefs.edit().remove("approved_until_ms").commit();
+                    shouldLock = true;
+                }
+                if (shouldLock) {
+                    prefs.edit()
+                        .putBoolean("approved_permanent", false)
+                        .remove("approved_until_ms")
+                        .commit();
                     runOnUiThread(() -> {
                         Intent lock = new Intent(MainActivity.this, LicenseGateActivity.class);
                         lock.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
@@ -374,7 +400,9 @@ public class MainActivity extends AppCompatActivity {
                 hasanMickMicHub.attachContext(this);
                 hasanMickMicHub.startBroadcast();
             }
-            applyZipPacksToAllBoxes();
+            if (zipPackManager != null && zipPackManager.getActiveCount() > 0) {
+                applyZipPacksToAllBoxes();
+            }
             bridge.joinAllBoxes();
             Toast.makeText(this, "ALL CALL: Joining all 4 boxes + HASAN MICK", Toast.LENGTH_SHORT).show();
         });
@@ -714,7 +742,9 @@ public class MainActivity extends AppCompatActivity {
                     hasanMickMicHub.attachContext(this);
                     hasanMickMicHub.startBroadcast();
                 }
-                applyZipPacksToAllBoxes();
+                if (zipPackManager != null && zipPackManager.getActiveCount() > 0) {
+                    applyZipPacksToAllBoxes();
+                }
                 bridge.joinSingleBox(idx);
             });
 
