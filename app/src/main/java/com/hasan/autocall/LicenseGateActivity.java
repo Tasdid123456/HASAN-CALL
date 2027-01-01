@@ -38,6 +38,7 @@ public class LicenseGateActivity extends AppCompatActivity {
     public static final String SYNC_API_URL = "https://hasan-auto-call-997.ai.studio/api/devices";
     private static final String PREF_LICENSE = "hasan_license_prefs";
     private static final String KEY_APPROVED_PERMANENT = "approved_permanent";
+    private static final String KEY_APPROVED_UNTIL_MS = "approved_until_ms";
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -53,7 +54,9 @@ public class LicenseGateActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         SharedPreferences prefs = getSharedPreferences(PREF_LICENSE, MODE_PRIVATE);
-        if (prefs.getBoolean(KEY_APPROVED_PERMANENT, false)) {
+        boolean approvedPermanent = prefs.getBoolean(KEY_APPROVED_PERMANENT, false);
+        long approvedUntilMs = prefs.getLong(KEY_APPROVED_UNTIL_MS, 0L);
+        if (approvedPermanent || approvedUntilMs > System.currentTimeMillis()) {
             openedMain = true;
             startActivity(new Intent(this, MainActivity.class));
             finish();
@@ -161,12 +164,17 @@ public class LicenseGateActivity extends AppCompatActivity {
 
     private void handleStatus(String status, String mode, long remaining) {
         if (openedMain) return;
+        SharedPreferences prefs = getSharedPreferences(PREF_LICENSE, MODE_PRIVATE);
         if ("active".equals(status) && ("all_time_on".equals(mode) || remaining > 0)) {
             if ("all_time_on".equals(mode)) {
-                getSharedPreferences(PREF_LICENSE, MODE_PRIVATE)
-                    .edit()
+                prefs.edit()
                     .putBoolean(KEY_APPROVED_PERMANENT, true)
-                    .apply();
+                    .remove(KEY_APPROVED_UNTIL_MS)
+                    .commit();
+            } else if (remaining > 0) {
+                prefs.edit()
+                    .putLong(KEY_APPROVED_UNTIL_MS, System.currentTimeMillis() + (remaining * 1000L))
+                    .commit();
             }
             openedMain = true;
             handler.removeCallbacksAndMessages(null);
@@ -174,16 +182,21 @@ public class LicenseGateActivity extends AppCompatActivity {
             finish();
             return;
         }
-        if ("blocked".equals(status) || "all_time_off".equals(mode)) {
-            getSharedPreferences(PREF_LICENSE, MODE_PRIVATE)
-                .edit()
+        // Only an EXPLICIT Admin block wipes saved approval.
+        // Never wipe on "pending" + "all_time_off" (e.g. after server cold restart).
+        if ("blocked".equals(status)) {
+            prefs.edit()
                 .putBoolean(KEY_APPROVED_PERMANENT, false)
-                .apply();
+                .remove(KEY_APPROVED_UNTIL_MS)
+                .commit();
             titleView.setText("Access Turned OFF");
             titleView.setTextColor(Color.parseColor("#F87171"));
             infoView.setText("Device: " + deviceName + "\nID: " + deviceId +
                 "\n\nAdmin has turned OFF access for this phone.");
         } else if ("expired".equals(status)) {
+            if (!prefs.getBoolean(KEY_APPROVED_PERMANENT, false)) {
+                prefs.edit().remove(KEY_APPROVED_UNTIL_MS).commit();
+            }
             titleView.setText("Manual Timer Ended");
             titleView.setTextColor(Color.parseColor("#F87171"));
             infoView.setText("Device: " + deviceName + "\nID: " + deviceId +
